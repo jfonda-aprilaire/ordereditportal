@@ -25,6 +25,16 @@ dcl-ds cmt_t qualified template;
   type  char(1);
 end-ds;
 
+// Request body: ONE structure, deployed with "Wrap input parameters"
+// UNCHECKED so requestUser/orderNbr keep their own (trusted) sources.
+// LENGTH sits immediately before its array, as in the output.
+dcl-ds request_t qualified template;
+  version               char(64);
+  freight               packed(7:2);
+  orderComments_LENGTH  int(10);
+  orderComments         likeds(cmt_t) dim(MAX_CMT);
+end-ds;
+
 dcl-ds status_t qualified template;
   code           int(10);
   dcl-ds message;
@@ -37,11 +47,8 @@ dcl-pi OEPSETST;
   // --- input: metadata / query ---
   requestUser           char(10)  const;     // *TRANSPORT_METADATA REMOTE_USER
   orderNbr              char(10)  const;     // *QUERY_PARAM
-  // --- input: request body ---
-  version               char(64)  const;
-  freight               packed(7:2) const;
-  orderComments_LENGTH  int(10)   const;
-  orderComments         likeds(cmt_t) dim(MAX_CMT) const;
+  // --- input: request body (input source *NONE) ---
+  request               likeds(request_t) const;
   // --- output ---
   status                likeds(status_t);
   echoUser              char(10);
@@ -60,17 +67,17 @@ clear echoComments;
 
 echoUser    = requestUser;
 echoOrder   = orderNbr;
-echoVersion = version;
-echoFreight = freight;
-echoCount   = orderComments_LENGTH;
+echoVersion = request.version;
+echoFreight = request.freight;
+echoCount   = request.orderComments_LENGTH;
 
-echoComments_LENGTH = orderComments_LENGTH;
+echoComments_LENGTH = request.orderComments_LENGTH;
 if echoComments_LENGTH < 0 or echoComments_LENGTH > MAX_CMT;
   echoComments_LENGTH = 0;
 endif;
 
 for i = 1 to echoComments_LENGTH;
-  echoComments(i) = orderComments(i);
+  echoComments(i) = request.orderComments(i);
 endfor;
 
 status.code         = 200;
