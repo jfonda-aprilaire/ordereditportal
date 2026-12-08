@@ -5,7 +5,7 @@
 //  Source  : ordereditportal/qrpglesrc/OEPSEINQ.sqlrpgle
 //  Reads   : RPCLIB.ORHEADLA  (header)        RPCLIB.ORLINELA (lines, tax)
 //            RPCLIB.OELOC01A  (order comments) RPCLIB.OELLC01A (line cmts)
-//            RPCLIB.OCARIER   (freight gate)   RPCLIB.WEBSVCACC (authority)
+//            RPCLIB."O.CARIER" (freight gate)   RPCLIB.WEBSVCACC (authority)
 //            PRJ260221.OEPSEVER (version token UDF)
 //  Deploys : orderEditInquiry  on RestSrv01 (Dev3)
 //
@@ -298,12 +298,11 @@ select;
   when order.prepaidCode = 'Y' or order.prepaidCode = 'X';
     freight.reason = 'Prepaid code ' + order.prepaidCode;
   other;
-    // VERIFY: OCARIER key column name (run the SYSCOLUMNS check in the
-    // build notes). OER043W chains it with the 3-char carrier number.
+    // OCARIER in OER043W is an override to RPCLIB/O.CARIER (OEC043W).
     exec sql
       SELECT CFLUPS, CFLFRC INTO :wUps, :wFrc
-        FROM RPCLIB.OCARIER
-       WHERE CCARR# = :order.carrierNbr
+        FROM RPCLIB."O.CARIER"
+       WHERE SHVIA = :order.carrierNbr
        FETCH FIRST 1 ROW ONLY;
     select;
       when SQLCODE = 100;
