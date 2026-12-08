@@ -53,4 +53,11 @@ LABEL ON COLUMN OEPSEAUD (
   AUD_STATUS TEXT IS 'C after the order update finished, else I'
 );
 
+-- Rerunnable: CREATE OR REPLACE TABLE keeps the index, so drop it first
+-- (ignore "not found" on the first build).
+BEGIN
+  DECLARE CONTINUE HANDLER FOR SQLSTATE '42704' BEGIN END;
+  DROP INDEX OEPSEAUDX1;
+END;
+
 CREATE INDEX OEPSEAUDX1 ON OEPSEAUD (AUD_ORDER, AUD_TS DESC);

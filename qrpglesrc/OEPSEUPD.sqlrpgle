@@ -319,11 +319,19 @@ dcl-proc saveUnderLock;
 
   // ---- anything to do? ----
   changes = 0;
-  if doFreight; changes += 1; endif;
-  if doTax;     changes += 1; endif;
-  if doOc;      changes += 1; endif;
+  if doFreight;
+    changes += 1;
+  endif;
+  if doTax;
+    changes += 1;
+  endif;
+  if doOc;
+    changes += 1;
+  endif;
   for i = 1 to seqCount;
-    if seqChanged(i); changes += 1; endif;
+    if seqChanged(i);
+      changes += 1;
+    endif;
   endfor;
 
   if changes = 0;
@@ -589,10 +597,14 @@ dcl-proc typeOnOrder;
   dcl-s i int(10);
 
   for i = 1 to curOcCount;
-    if curOc(i).type = t; return *on; endif;
+    if curOc(i).type = t;
+      return *on;
+    endif;
   endfor;
   for i = 1 to curLcCount;
-    if curLc(i).type = t; return *on; endif;
+    if curLc(i).type = t;
+      return *on;
+    endif;
   endfor;
   return *off;
 end-proc;
@@ -708,10 +720,14 @@ dcl-proc sameLineComments;
   dcl-s nc int(10) inz(0);
 
   for i = 1 to request.lineComments_LENGTH;
-    if request.lineComments(i).seq = seq; nr += 1; endif;
+    if request.lineComments(i).seq = seq;
+      nr += 1;
+    endif;
   endfor;
   for i = 1 to curLcCount;
-    if curLc(i).seq = seq; nc += 1; endif;
+    if curLc(i).seq = seq;
+      nc += 1;
+    endif;
   endfor;
   if nr <> nc;
     return *off;
@@ -739,11 +755,15 @@ dcl-proc nextOfSeq;
 
   if inRequest;
     for i = after + 1 to request.lineComments_LENGTH;
-      if request.lineComments(i).seq = seq; return i; endif;
+      if request.lineComments(i).seq = seq;
+        return i;
+      endif;
     endfor;
   else;
     for i = after + 1 to curLcCount;
-      if curLc(i).seq = seq; return i; endif;
+      if curLc(i).seq = seq;
+        return i;
+      endif;
     endfor;
   endif;
   return 0;
@@ -876,7 +896,9 @@ dcl-proc ocJson;
   dcl-s i   int(10);
 
   for i = 1 to count;
-    if i > 1; out += ','; endif;
+    if i > 1;
+      out += ',';
+    endif;
     out += '{"text":"' + jsonEsc(%trimr(list(i).text))
          + '","type":"' + jsonEsc(list(i).type) + '"}';
   endfor;
@@ -894,8 +916,12 @@ dcl-proc lcJson;
   dcl-s first ind inz(*on);
 
   for i = 1 to count;
-    if list(i).seq <> seq; iter; endif;
-    if not first; out += ','; endif;
+    if list(i).seq <> seq;
+      iter;
+    endif;
+    if not first;
+      out += ',';
+    endif;
     first = *off;
     out += '{"text":"' + jsonEsc(%trimr(list(i).text))
          + '","type":"' + jsonEsc(list(i).type) + '"}';
