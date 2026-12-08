@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta http-equiv="Cache-control" content="no-cache">
+	<link rel="icon" type="image/x-icon" href="/images/aprilaire-with-blue-background-monogram.png"/>
+	<link rel="stylesheet" href="/css/aprilaire_style.css"/>
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/5.1.3/css/bootstrap.min.css"/>
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css"/>
+	<script src="./scripts/config.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+	<title>Order Edit</title>
+</head>
+<!--
+	orderEdit.html  -  Post-Ship Order Edit
+	Project : Post-Ship Order Edit (260221)
+	Source  : ordereditportal/html/orderEdit.html
+	Deploy  : /www/restsrv01/htdocs/orderEdit.html
+	Calls   : web/services/orderEditInquiry  (OEPSEINQ)  GET  ?orderNbr=
+	          web/services/orderEditUpdate   (OEPSEUPD)  POST ?orderNbr=  body = request
+
+	Status S orders only (shipped, not yet invoiced). Editable: freight
+	(when shipping would allow it), the tax line amount, order comments
+	and line comments. Everything else is read only.
+
+	Save sends the FULL editable state plus the version token from the
+	load; the server compares, writes only what changed, and refuses
+	(409) if anyone changed the order in between.
+
+	Comment types (ORD033): F/blank = bottom of invoice, H = top of
+	invoice, B = Billing Notes report only. New comments default to F;
+	the user can switch F <-> B. Any other existing type is kept as is.
+	Blank comments are kept: orders use them as spacer lines.
+
+	JSON keys come from OEPSEINQ / OEPSEUPD; renaming one there breaks
+	this page silently.
+-->
+<style>
+
+/* --- Loader spinner (same as P&IC / Vendor Inquiry) --- */
+#loader {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 10;
+  width: 120px;
+  height: 120px;
+  margin: -75px 0 0 -75px;
+  border: 16px solid #bcbcbc;
+  border-radius: 50%;
+  border-top: 16px solid #003DA5;
+  animation: spin 2s linear infinite;
+}
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* --- Search panel (same as P&IC / Vendor Inquiry) --- */
+.search-panel {
+	background: #f4f6f9;
+	border: 1px solid #d5dbe3;
+	border-radius: 4px;
+	padding: 12px 16px;
+	margin-bottom: 12px;
+}
+.search-panel label { font-size: 13px; font-weight: bold; color: #333; margin-right: 4px; }
+.search-panel input[type=text] {
+	padding: 4px 8px; border: 1px solid #ccc; border-radius: 3px;
+	margin-right: 14px; font-size: 14px;
+}
+.search-btn {
+	background-color: #003DA5; color: white; border: none;
+	padding: 6px 18px; border-radius: 3px; cursor: pointer;
+}
+.search-btn:hover { opacity: 0.8; }
+
+/* --- Order page --- */
+.order-wrap { max-width: 1200px; margin: 0 auto; }
+.banner {
+	background: #FFF7E6; border: 1px solid #E8C77A; color: #5C4300;
+	border-radius: 4px; padding: 10px 14px; font-size: 14px; margin-bottom: 12px;
+}
+.msg-ok  { background: #E8F5EC; border: 1px solid #8CC69E; color: #1E5631;
+	border-radius: 4px; padding: 10px 14px; margin-bottom: 12px; }
+.msg-err { background: #FDECEC; border: 1px solid #E3A1A1; color: #8A1C1C;
+	border-radius: 4px; padding: 10px 14px; margin-bottom: 12px; }
+.card-x {
+	border: 1px solid #d5dbe3; border-radius: 4px; background: #fff;
+	margin-bottom: 12px;
+}
+.card-x-head {
+	background-color: #003DA5; color: white; padding: 8px 16px;
+	border-radius: 4px 4px 0 0; font-size: 18px;
+	display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+}
+.card-x-head .nbr { opacity: 0.8; margin-right: 10px; }
+.card-x-body { padding: 12px 16px; }
+.chip { background: #fff; color: #003DA5; font-size: 13px; font-weight: bold;
+	padding: 3px 10px; border-radius: 10px; }
+.chip.ro { background: #6c757d; color: #fff; }
+.summary { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px 30px; }
+.detail-item { font-size: 14px; padding: 2px 0; }
+.detail-item .lbl { display: inline-block; width: 130px; color: #555; vertical-align: top; }
+.detail-item .val { font-weight: bold; display: inline-block; }
+.detail-item .val.empty { color: #aaa; font-weight: normal; }
+.money-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.money-row .card-x { flex: 1 1 360px; }
+.money-input { width: 160px; padding: 6px 8px; border: 1px solid #A9B4C4; border-radius: 4px; }
+.money-input:disabled { background: #f1f3f5; color: #555; }
+.hint { font-size: 13px; color: #5A6578; margin-top: 6px; }
+.warn { font-size: 13px; color: #8A5A00; margin-top: 6px; }
+.field-err { font-size: 13px; color: #B00020; margin-top: 4px; }
+.cmt-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.cmt-row input { flex: 1 1 auto; min-width: 0; padding: 6px 8px; border: 1px solid #A9B4C4; border-radius: 4px;
+	font-family: Consolas, Menlo, monospace; font-size: 13px; }
+.cmt-row select { padding: 5px; border: 1px solid #A9B4C4; border-radius: 4px; font-size: 13px; }
+.cmt-row .rm { min-width: 34px; border: 1px solid #DDE3EC; background: #fff; border-radius: 4px; color: #5A6578; }
+.cmt-row .fixed-type { font-size: 12px; color: #5A6578; white-space: nowrap; }
+.add-link { font-size: 13px; font-weight: 600; background: none; border: none; color: #003DA5; padding: 0; }
+.add-link:disabled { color: #aaa; }
+table.lines { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.lines th { background: #F3F5F8; color: #3A4659; font-size: 13px; padding: 8px; text-align: left; }
+table.lines td { border-top: 1px solid #E6EAF0; padding: 6px 8px; vertical-align: top; }
+table.lines td.num, table.lines th.num { text-align: right; }
+.footer-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 16px 0 30px; }
+.btn-save { background-color: #003DA5; color: white; border: none; padding: 8px 22px; border-radius: 4px; font-weight: 600; }
+.btn-save:disabled { opacity: 0.5; }
+.btn-cancel { background: #fff; border: 1px solid #A9B4C4; padding: 8px 18px; border-radius: 4px; }
+
+@media (max-width: 900px) {
+	.summary { grid-template-columns: 1fr; }
+}
+
+</style>
+<body>
+
+	<div class="container-md" style="max-width:100%">
+		<div class="row page-header">
+			<div class="col-sm-3">
+				<a><img width="140" alt="aprilaire-white-logo.svg" src="https://rp.widen.net/content/cxonb8wz76/svg/aprilaire-white-logo.svg?u=z3ljms&amp;use=hcime"></a>
+			</div>
+			<div class="col-sm-6 text-center">
+				<span class="h2" id="headerText">Order Edit</span>
+			</div>
+		</div>
+
+		<div style="display: inline-block;">
+			<div style="float:left;margin-right: 6px">
+				<button id="goHome" style="background-color: #003DA5;color:white" class="btn"><i class="fa fa-home"></i> Home</button>
+			</div>
+		</div>
+
+		<br><br>
+
+		<div class="search-panel">
+			<label for="orderNbr">Order number</label>
+			<input type="text" id="orderNbr" size="10" maxlength="8" inputmode="numeric"
+			       placeholder="e.g. 12249020" autocomplete="off">
+			<button class="search-btn" id="searchBtn"><i class="fa fa-search"></i> Load order</button>
+		</div>
+
+		<div style="display:none;" id="loader"></div>
+		<div class="order-wrap">
+			<div id="messageArea"></div>
+			<div id="orderContainer"></div>
+		</div>
+	</div>
+
+</body>
+<script>
+
+	var gServerName = gConfig.serverName;
+	var gServerLink = gConfig.serverLink;
+
+	var MAX_ORDCMT   = 100;
+	var MAX_PER_LINE = 100;
+	var LEN_ORDCMT   = 60;
+	var LEN_LINECMT  = 25;
+	var MAX_FREIGHT  = 999.99;
+
+	// Loaded order (OEPSEINQ result) and the editable state built from it.
+	var gOrder = null;
+	var gState = null;     // { freight, tax, oc:[{text,type}], lc:{seq:[{text,type}]} }
+	var gDirty = false;
+
+	document.getElementById("headerText").innerHTML = 'Order Edit - ' + escapeHTML(gServerName);
+	document.title = 'Order Edit - ' + gServerName;
+
+	document.getElementById("searchBtn").addEventListener('click', function() { loadOrder(); });
+	document.getElementById("goHome").addEventListener('click', function() {
+		if (confirmDiscard()) window.open(gServerLink, "_self");
+	});
+	document.getElementById("orderNbr").addEventListener("keypress", function(event) {
+		if (event.key === "Enter") { event.preventDefault(); loadOrder(); }
+	});
+	window.addEventListener('beforeunload', function(e) {
+		if (gDirty) { e.preventDefault(); e.returnValue = ''; }
+	});
+
+	// Deep link: orderEdit.html?orderNbr=12249020
+	(function() {
+		var v = new URLSearchParams(window.location.search).get('orderNbr');
+		if (v) {
+			document.getElementById("orderNbr").value = v;
+			loadOrder();
+		}
+	})();
+
+	// ===============================================================
+	// LOAD
+	// ===============================================================
+	function loadOrder(keepMessage) {
+		if (!confirmDiscard()) return;
+		var orderNbr = document.getElementById("orderNbr").value.trim();
+
+		if (!keepMessage) setMessage('', '');
+		document.getElementById("orderContainer").innerHTML = '';
+		gOrder = null; gState = null; gDirty = false;
+
+		if (!/^\d{8}$/.test(orderNbr)) {
+			setMessage('err', 'Enter the 8-digit order number.');
+			return;
+		}
+
+		showLoader(true);
+		var xhr = new XMLHttpRequest();
+		xhr.onreadystatechange = function() {
+			if (xhr.readyState !== XMLHttpRequest.DONE) return;
+			showLoader(false);
+			var rtn = parseResponse(xhr, 'OEPSEINQResult');
+			if (!rtn) return;
+			if (rtn.status.code !== 200) {
+				// 400 bad number, 401 no access, 404 not found, 409 not status S,
+				// 413 too large for this screen, 500 SQL error
+				setMessage('err', rtn.status.message.text);
+				return;
+			}
+			gOrder = rtn;
+			gState = buildState(rtn);
+			render();
+		};
+		xhr.open('GET', gServerLink + "web/services/orderEditInquiry?orderNbr=" + encodeURIComponent(orderNbr), true);
+		xhr.send();
+	}
+
+	function buildState(o) {
+		var lc = {};
+		(o.lines || []).forEach(function(l) { lc[l.seq] = []; });
+		(o.lineComments || []).forEach(function(c) {
+			if (!c || !c.seq) return;
+			if (!lc[c.seq]) lc[c.seq] = [];
+			lc[c.seq].push({ text: rtrim(c.text), type: c.type || ' ' });
+		});
+		return {
+			freight: money(o.freight.amount),
+			tax:     o.tax.found === 'Y' ? money(o.tax.amount) : '0.00',
+			oc: (o.orderComments || []).map(function(c) {
+				return { text: rtrim(c.text), type: c.type || ' ' };
+			}),
+			lc: lc
+		};
+	}
+
+	// ===============================================================
+	// RENDER
+	// ===============================================================
+	function canEdit() { return gOrder && gOrder.authority === 'EDIT'; }
+
+	function render() {
+		var o = gOrder.order, ro = !canEdit();
+		var h = '';
+
+		h += '<div class="banner">Only orders in status S (shipped, not yet invoiced) can be edited. '
+		   + 'Freight, sales tax and comments can be changed; everything else is read-only.'
+		   + (o.class === '10' ? ' <b>E-store order: comments only.</b>' : '')
+		   + (ro ? ' <b>You have view access only.</b>' : '')
+		   + '</div>';
+
+		// --- Summary ---
+		h += '<div class="card-x">'
+		   + '<div class="card-x-head"><span><span class="nbr">' + escapeHTML(o.orderNbr) + '</span>'
+		   + escapeHTML(rtrim(o.customerName)) + '</span>'
+		   + '<span><span class="chip">S – Shipped</span>'
+		   + (ro ? ' <span class="chip ro">View only</span>' : '') + '</span></div>'
+		   + '<div class="card-x-body"><div class="summary">'
+		   + '<div>' + item('Customer', o.customerNbr + ' ' + rtrim(o.customerName))
+		   +           item('Customer PO', o.customerPO)
+		   +           item('Terms', o.terms) + '</div>'
+		   + '<div>' + item('Ship to', shipTo(o)) + '</div>'
+		   + '<div>' + item('Carrier', o.carrierNbr ? o.carrierNbr + ' – ' + rtrim(o.carrierName) : '')
+		   +           item('Ship date', o.shipDate)
+		   +           item('Prepaid code', o.prepaidCode ? o.prepaidCode : 'Prepay & Add') + '</div>'
+		   + '</div></div></div>';
+
+		// --- Freight + tax ---
+		var fEdit = !ro && gOrder.freight.editable === 'Y';
+		var tEdit = !ro && gOrder.tax.editable === 'Y';
+		h += '<div class="money-row">';
+		h += '<div class="card-x"><div class="card-x-body">'
+		   + '<h5 style="margin:0 0 8px">Freight charge</h5>'
+		   + '<label for="freight" class="hint" style="display:block;margin:0 0 4px">Prepaid freight to bill ($)</label>'
+		   + '<input id="freight" class="money-input" inputmode="decimal" value="' + escapeHTML(gState.freight) + '"'
+		   + (fEdit ? '' : ' disabled') + '>'
+		   + '<div id="freightErr" class="field-err"></div><div id="freightWarn" class="warn"></div>'
+		   + '<div class="hint">' + (fEdit
+				? '0.00 to 999.99.'
+				: 'Read-only: ' + escapeHTML(gOrder.freight.reason || 'view access') + '.') + '</div>'
+		   + '</div></div>';
+
+		h += '<div class="card-x"><div class="card-x-body">'
+		   + '<h5 style="margin:0 0 8px">Sales tax</h5>';
+		if (gOrder.tax.found === 'Y') {
+			h += '<label for="tax" class="hint" style="display:block;margin:0 0 4px">Tax line '
+			   + escapeHTML(gOrder.tax.seq) + ' (code ' + escapeHTML(gOrder.tax.code) + ') ($)</label>'
+			   + '<input id="tax" class="money-input" inputmode="decimal" value="' + escapeHTML(gState.tax) + '"'
+			   + (tEdit ? '' : ' disabled') + '>'
+			   + '<div id="taxErr" class="field-err"></div><div id="taxWarn" class="warn"></div>'
+			   + '<div class="hint">' + (tEdit
+					? 'Not recalculated when freight changes.'
+					: 'Read-only: ' + escapeHTML(gOrder.tax.reason || 'view access') + '.') + '</div>';
+		} else {
+			h += '<div class="hint">' + escapeHTML(gOrder.tax.reason) + '.</div>';
+		}
+		h += '</div></div></div>';
+
+		// --- Order comments ---
+		h += '<div class="card-x"><div class="card-x-body">'
+		   + '<h5 style="margin:0 0 4px">Order comments</h5>'
+		   + '<div class="hint" style="margin:0 0 10px">Up to ' + LEN_ORDCMT + ' characters each (line comments: '
+		   + LEN_LINECMT + '). "On invoice" prints at the bottom of the invoice; "Billing note" stays off the invoice. '
+		   + 'Blank comments are kept as spacer lines.</div>'
+		   + '<div id="ocList">' + cmtRows('oc', gState.oc, LEN_ORDCMT, ro) + '</div>'
+		   + (ro ? '' : '<button class="add-link" data-add="oc"' + (gState.oc.length >= MAX_ORDCMT ? ' disabled' : '')
+		              + '>+ Add order comment</button>')
+		   + '</div></div>';
+
+		// --- Lines ---
+		h += '<div class="card-x"><div class="card-x-body">'
+		   + '<h5 style="margin:0 0 8px">Lines</h5>'
+		   + '<div style="overflow-x:auto"><table class="lines"><thead><tr>'
+		   + '<th>Line</th><th>Item</th><th>Description</th>'
+		   + '<th class="num">Ord</th><th class="num">Shp</th><th class="num">B/O</th>'
+		   + '<th style="width:40%">Line comments</th></tr></thead><tbody>';
+		(gOrder.lines || []).forEach(function(l) {
+			var list = gState.lc[l.seq] || [];
+			h += '<tr><td>' + escapeHTML(l.seq) + '</td>'
+			   + '<td><b>' + escapeHTML(String(l.item).trim()) + '</b></td>'
+			   + '<td>' + escapeHTML(rtrim(l.description)) + '</td>'
+			   + '<td class="num">' + escapeHTML(l.qtyOrdered) + '</td>'
+			   + '<td class="num">' + escapeHTML(l.qtyShipped) + '</td>'
+			   + '<td class="num">' + escapeHTML(l.qtyBackordered) + '</td>'
+			   + '<td>' + cmtRows('lc:' + l.seq, list, LEN_LINECMT, ro)
+			   + (ro ? '' : '<button class="add-link" data-add="lc:' + escapeHTML(l.seq) + '"'
+			              + (list.length >= MAX_PER_LINE ? ' disabled' : '') + '>+ Add line comment</button>')
+			   + '</td></tr>';
+		});
+		h += '</tbody></table></div></div></div>';
+
+		// --- Footer ---
+		h += '<div class="footer-bar"><span class="hint" style="margin:0">'
+		   + 'The order is locked only while saving. If it changed since you loaded it, or was invoiced, '
+		   + 'the save is refused and you are asked to reload. Each save is logged with your user, the time and before/after values.</span>'
+		   + (ro ? '' : '<span><button class="btn-cancel" id="cancelBtn">Cancel</button> '
+		              + '<button class="btn-save" id="saveBtn">Save changes</button></span>')
+		   + '</div>';
+
+		document.getElementById("orderContainer").innerHTML = h;
+		wireEvents();
+		checkMoney();
+	}
+
+	// One row per comment. list key: 'oc' or 'lc:<seq>'
+	function cmtRows(key, list, maxLen, ro) {
+		var h = '';
+		list.forEach(function(c, i) {
+			h += '<div class="cmt-row">'
+			   + '<input maxlength="' + maxLen + '" data-key="' + escapeHTML(key) + '" data-i="' + i + '" data-f="text"'
+			   + ' value="' + escapeHTML(c.text) + '"' + (ro ? ' disabled' : '') + ' aria-label="Comment">'
+			   + typeControl(key, i, c.type, ro)
+			   + (ro ? '' : '<button class="rm" data-rm="' + escapeHTML(key) + '" data-i="' + i
+			              + '" aria-label="Remove comment">&#10005;</button>')
+			   + '</div>';
+		});
+		if (list.length === 0) h += '<div class="hint" style="margin:0 0 6px">None</div>';
+		return h;
+	}
+
+	// F/B are switchable. Any other existing type (blank, H, S, D, A...) is
+	// kept: shown with its meaning, plus the option to switch to F or B.
+	function typeControl(key, i, type, ro) {
+		var opts = [];
+		if (type !== 'F' && type !== 'B') opts.push([type, typeLabel(type)]);
+		opts.push(['F', 'On invoice']);
+		opts.push(['B', 'Billing note']);
+		var h = '<select data-key="' + escapeHTML(key) + '" data-i="' + i + '" data-f="type"'
+		      + (ro ? ' disabled' : '') + ' aria-label="Comment type">';
+		opts.forEach(function(o) {
+			h += '<option value="' + escapeHTML(o[0]) + '"' + (o[0] === type ? ' selected' : '') + '>'
+			   + escapeHTML(o[1]) + '</option>';
+		});
+		return h + '</select>';
+	}
+
+	function typeLabel(t) {
+		switch (t) {
+			case ' ': case '': return 'On invoice (blank)';
+			case 'H': return 'Invoice top (H)';
+			case 'S': return 'Not on invoice (S)';
+			case 'D': return 'Not on invoice (D)';
+			case 'A': return 'Not on invoice (A)';
+			default:  return 'Other (' + t + ')';
+		}
+	}
+
+	// ===============================================================
+	// EVENTS -- inputs write straight into gState; add/remove re-render
+	// ===============================================================
+	function wireEvents() {
+		var c = document.getElementById("orderContainer");
+
+		c.querySelectorAll('input[data-key], select[data-key]').forEach(function(el) {
+			el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', function() {
+				listFor(el.dataset.key)[+el.dataset.i][el.dataset.f] = el.value;
+				gDirty = true;
+			});
+		});
+
+		c.querySelectorAll('[data-add]').forEach(function(b) {
+			b.addEventListener('click', function() {
+				listFor(b.dataset.add).push({ text: '', type: 'F' });
+				gDirty = true;
+				render();
+				var rows = document.querySelectorAll('input[data-key="' + b.dataset.add + '"]');
+				if (rows.length) rows[rows.length - 1].focus();
+			});
+		});
+
+		c.querySelectorAll('[data-rm]').forEach(function(b) {
+			b.addEventListener('click', function() {
+				listFor(b.dataset.rm).splice(+b.dataset.i, 1);
+				gDirty = true;
+				render();
+			});
+		});
+
+		['freight', 'tax'].forEach(function(id) {
+			var el = document.getElementById(id);
+			if (el) el.addEventListener('input', function() {
+				gState[id] = el.value.trim();
+				gDirty = true;
+				checkMoney();
+			});
+		});
+
+		var s = document.getElementById("saveBtn");
+		if (s) s.addEventListener('click', saveOrder);
+		var x = document.getElementById("cancelBtn");
+		if (x) x.addEventListener('click', function() {
+			if (!gDirty || confirm('Discard your changes?')) { gDirty = false; loadOrder(); }
+		});
+	}
+
+	function listFor(key) {
+		if (key === 'oc') return gState.oc;
+		var seq = key.substring(3);
+		if (!gState.lc[seq]) gState.lc[seq] = [];
+		return gState.lc[seq];
+	}
+
+	// Field checks + the two warnings from the design (freight allowance,
+	// freight changed without tax). Returns true when both amounts are valid.
+	function checkMoney() {
+		var ok = true;
+		var fEl = document.getElementById('freight');
+		var fErr = '', fWarn = '';
+		if (fEl && !fEl.disabled) {
+			if (!/^\d{1,3}(\.\d{1,2})?$/.test(gState.freight) || +gState.freight > MAX_FREIGHT) {
+				fErr = 'Enter an amount from 0.00 to 999.99.'; ok = false;
+			} else if (+gState.freight > 0 && +gState.freight < +gOrder.order.freightAllowance) {
+				fWarn = 'Below the freight allowance ($' + money(gOrder.order.freightAllowance)
+				      + '): billing will drop this freight to $0.00.';
+			}
+		}
+		setText('freightErr', fErr);
+		setText('freightWarn', fWarn);
+
+		var tEl = document.getElementById('tax');
+		var tErr = '', tWarn = '';
+		if (tEl && !tEl.disabled) {
+			if (!/^\d{1,7}(\.\d{1,2})?$/.test(gState.tax)) {
+				tErr = 'Enter an amount of 0.00 or more.'; ok = false;
+			} else if (+gState.freight !== +gOrder.freight.amount && +gState.tax === +gOrder.tax.amount) {
+				tWarn = 'Freight changed: check whether the tax amount should change too.';
+			}
+		}
+		setText('taxErr', tErr);
+		setText('taxWarn', tWarn);
+		return ok;
+	}
+
+	// ===============================================================
+	// SAVE
+	// ===============================================================
+	function saveOrder() {
+		if (!checkMoney()) {
+			setMessage('err', 'Fix the highlighted amounts before saving.');
+			return;
+		}
+
+		var lineComments = [];
+		(gOrder.lines || []).forEach(function(l) {
+			(gState.lc[l.seq] || []).forEach(function(c) {
+				lineComments.push({ seq: l.seq, text: c.text, type: c.type });
+			});
+		});
+
+		var body = {
+			version:       gOrder.order.version,
+			freight:       +gState.freight,
+			tax:           gOrder.tax.found === 'Y' ? +gState.tax : 0,
+			orderComments: gState.oc.map(function(c) { return { text: c.text, type: c.type }; }),
+			lineComments:  lineComments
+		};
+
+		document.getElementById("saveBtn").disabled = true;
+		showLoader(true);
+		var xhr = new XMLHttpRequest();
+		xhr.onreadystatechange = function() {
+			if (xhr.readyState !== XMLHttpRequest.DONE) return;
+			showLoader(false);
+			var btn = document.getElementById("saveBtn");
+			if (btn) btn.disabled = false;
+			var rtn = parseResponse(xhr, 'OEPSEUPDResult');
+			if (!rtn) return;
+
+			if (rtn.status.code === 200) {
+				gDirty = false;
+				setMessage('ok', rtn.status.message.text);
+				loadOrder(true);                 // show what is on file now
+				return;
+			}
+			if (rtn.status.message.ID === 'OEP0409') {
+				// Someone else changed it: keep the user's edits on screen so they
+				// can copy them, but block another save until they reload.
+				setMessage('err', escapeHTML(rtn.status.message.text)
+					+ ' <button class="btn-cancel" style="padding:2px 10px;margin-left:8px" '
+					+ 'onclick="gDirty=false;loadOrder()">Reload order</button>', true);
+				if (btn) btn.disabled = true;
+				return;
+			}
+			setMessage('err', rtn.status.message.text);
+		};
+		xhr.open('POST', gServerLink + "web/services/orderEditUpdate?orderNbr="
+		                + encodeURIComponent(gOrder.order.orderNbr), true);
+		xhr.setRequestHeader('Content-Type', 'application/json');
+		xhr.send(JSON.stringify(body));
+	}
+
+	// ===============================================================
+	// HELPERS
+	// ===============================================================
+	function parseResponse(xhr, wrapper) {
+		if (xhr.status === 401 || xhr.status === 403) {
+			setMessage('err', 'You are not authorized to use this page.');
+			return null;
+		}
+		if (xhr.status !== 200) {
+			setMessage('err', 'Error contacting web service (HTTP ' + xhr.status + ').');
+			return null;
+		}
+		try {
+			var raw = JSON.parse(xhr.responseText);
+			return raw[wrapper] || raw;
+		} catch (e) {
+			setMessage('err', 'Unexpected response from web service.');
+			return null;
+		}
+	}
+
+	// html=true only for our own trusted markup (the reload button)
+	function setMessage(kind, text, html) {
+		var el = document.getElementById("messageArea");
+		if (!kind || !text) { el.innerHTML = ''; return; }
+		el.innerHTML = '<div class="' + (kind === 'ok' ? 'msg-ok' : 'msg-err') + '">'
+		             + (html ? text : escapeHTML(text)) + '</div>';
+		el.scrollIntoView({ block: 'nearest' });
+	}
+
+	function confirmDiscard() {
+		return !gDirty || confirm('You have unsaved changes. Discard them?');
+	}
+
+	function showLoader(on) { document.getElementById("loader").style.display = on ? "block" : "none"; }
+	function setText(id, t) { var e = document.getElementById(id); if (e) e.textContent = t; }
+	function rtrim(s) { return s === null || s === undefined ? '' : String(s).replace(/\s+$/, ''); }
+	function money(n) { return (+n || 0).toFixed(2); }
+
+	function shipTo(o) {
+		var zip = String(o.shipToZip || '').trim();
+		if (/^\d{9}$/.test(zip)) zip = zip.substring(0, 5) + '-' + zip.substring(5);
+		return [o.shipToName, o.shipToAddr1, o.shipToAddr2, o.shipToAddr3,
+		        rtrim(o.shipToCity) + ', ' + o.shipToState + ' ' + zip]
+			.map(rtrim).filter(function(x) { return x !== '' && x !== ',  '; }).join('\n');
+	}
+
+	function item(label, val) {
+		var v = rtrim(val);
+		return '<div class="detail-item"><span class="lbl">' + escapeHTML(label) + '</span>'
+		     + (v === '' ? '<span class="val empty">&mdash;</span>'
+		                 : '<span class="val" style="white-space:pre-line">' + escapeHTML(v) + '</span>')
+		     + '</div>';
+	}
+
+	function escapeHTML(s) {
+		if (s === null || s === undefined) return '';
+		return String(s)
+			.replace(/&/g, '&amp;')
+			.replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;')
+			.replace(/"/g, '&quot;')
+			.replace(/'/g, '&#39;');
+	}
+
+</script>
+</html>
