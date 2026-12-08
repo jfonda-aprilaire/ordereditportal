@@ -68,7 +68,7 @@ dcl-ds order_t qualified template;
   carrierNbr        char(3);
   carrierName       char(25);
   shipDate          char(10);       // ISO, blank when HSHPDT = 0
-  freightAllowance  packed(7:2);    // HFALL: ORD033 drops freight below it
+  freightAllowance  packed(7:2);    // HFALLO: ORD033 drops freight below it
   version           char(64);       // send back unchanged on save
 end-ds;
 
@@ -234,7 +234,7 @@ exec sql
                    CONCAT SUBSTR(DIGITS(HSHPCN) CONCAT DIGITS(HSHPDT), 5, 2) CONCAT '-'
                    CONCAT SUBSTR(DIGITS(HSHPCN) CONCAT DIGITS(HSHPDT), 7, 2)
          END,
-         HFALL, '',
+         HFALLO, '',
          HPPAMT
     INTO :order, :wPpamt
     FROM RPCLIB.ORHEADLA
@@ -251,7 +251,8 @@ endif;
 if SQLCODE < 0;
   status.code         = 500;
   status.message.ID   = 'OEP0500';
-  status.message.text = 'Error reading order header.';
+  status.message.text = 'Error reading order header (SQLSTATE '
+                      + SQLSTATE + ').';
   return;
 endif;
 
@@ -279,7 +280,8 @@ exec sql VALUES PRJ260221.OEPSEVER(:wOrder) INTO :order.version;
 if SQLCODE < 0;
   status.code         = 500;
   status.message.ID   = 'OEP0501';
-  status.message.text = 'Error building order version.';
+  status.message.text = 'Error building order version (SQLSTATE '
+                      + SQLSTATE + ').';
   return;
 endif;
 
@@ -372,8 +374,8 @@ if SQLCODE < 0;
 endif;
 exec sql FETCH NEXT FROM ocCsr FOR :MAX_ORDCMT ROWS INTO :orderComments;
 if SQLCODE < 0;
-  exec sql CLOSE ocCsr;
   failRead('order comments');
+  exec sql CLOSE ocCsr;
   return;
 endif;
 orderComments_LENGTH = SQLER3;
@@ -399,8 +401,8 @@ if SQLCODE < 0;
 endif;
 exec sql FETCH NEXT FROM lnCsr FOR :MAX_LINES ROWS INTO :lines;
 if SQLCODE < 0;
-  exec sql CLOSE lnCsr;
   failRead('order lines');
+  exec sql CLOSE lnCsr;
   return;
 endif;
 lines_LENGTH = SQLER3;
@@ -423,8 +425,8 @@ if SQLCODE < 0;
 endif;
 exec sql FETCH NEXT FROM lcCsr FOR :MAX_LINECMT ROWS INTO :lineComments;
 if SQLCODE < 0;
-  exec sql CLOSE lcCsr;
   failRead('line comments');
+  exec sql CLOSE lcCsr;
   return;
 endif;
 lineComments_LENGTH = SQLER3;
@@ -481,5 +483,6 @@ dcl-proc failRead;
 
   status.code         = 500;
   status.message.ID   = 'OEP0500';
-  status.message.text = 'Error reading ' + what + '.';
+  status.message.text = 'Error reading ' + what
+                      + ' (SQLSTATE ' + SQLSTATE + ').';
 end-proc;
