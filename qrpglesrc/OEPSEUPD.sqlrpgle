@@ -892,17 +892,17 @@ dcl-proc ocJson;
     list  likeds(orderCmt_t) dim(MAX_ORDCMT) const;
     count int(10) const;
   end-pi;
-  dcl-s out varchar(16000) inz('[');
+  dcl-s json varchar(16000) inz('[');
   dcl-s i   int(10);
 
   for i = 1 to count;
     if i > 1;
-      out += ',';
+      json += ',';
     endif;
-    out += '{"text":"' + jsonEsc(%trimr(list(i).text))
+    json += '{"text":"' + jsonEsc(%trimr(list(i).text))
          + '","type":"' + jsonEsc(list(i).type) + '"}';
   endfor;
-  return out + ']';
+  return json + ']';
 end-proc;
 
 dcl-proc lcJson;
@@ -911,7 +911,7 @@ dcl-proc lcJson;
     count int(10) const;
     seq   char(4) const;
   end-pi;
-  dcl-s out   varchar(16000) inz('[');
+  dcl-s json  varchar(16000) inz('[');
   dcl-s i     int(10);
   dcl-s first ind inz(*on);
 
@@ -920,13 +920,13 @@ dcl-proc lcJson;
       iter;
     endif;
     if not first;
-      out += ',';
+      json += ',';
     endif;
     first = *off;
-    out += '{"text":"' + jsonEsc(%trimr(list(i).text))
+    json += '{"text":"' + jsonEsc(%trimr(list(i).text))
          + '","type":"' + jsonEsc(list(i).type) + '"}';
   endfor;
-  return out + ']';
+  return json + ']';
 end-proc;
 
 dcl-proc jsonEsc;
